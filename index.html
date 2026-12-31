@@ -419,7 +419,7 @@ body:not(.camera) .handcursor,.handcursor[hidden],#pageArrows[hidden],#nameKeys[
 @media(max-width:670px){#top #rail button,body.camera #top #rail button{font-size:13px;padding-inline:6px}#top #rail{gap:0}#top #clearBtn{min-width:auto}#top #clearBtn svg{display:none}.voiceGrid{grid-template-columns:repeat(2,minmax(0,1fr))}#applyBar{flex-wrap:wrap}#applyBar strong{width:100%}#applyBar button{flex:1;padding-inline:4px}}
 @media(max-width:490px){#top.bar{grid-template-columns:1fr 1fr;row-gap:8px}#top #rail{grid-column:1/-1;grid-row:2;justify-self:center}#top #rail button{padding-inline:7px}#top .rightTools{grid-column:2;grid-row:1}body.camera #top #placeMode{top:10px;left:48px}#top #recBtn.recording{position:static}#top #rail button,body.camera #top #rail button{font-size:12px}#workbench.fly .shell .card{max-height:calc(100dvh - 144px)}}
 
-#songGuide{margin:0 0 14px}#songGuide .group{display:flex;align-items:center;gap:8px}#guideSection{flex:1;text-align:center}#guideReset{width:100%;margin-top:8px}
+#songGuide{margin:0 0 14px}#songGuide .group{display:flex;align-items:center;gap:8px}#guideSection{flex:1;text-align:center}.guideActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#workbench .guideActions button{padding:0 6px}
 </style>
 </head>
 <body>
@@ -508,7 +508,7 @@ body:not(.camera) .handcursor,.handcursor[hidden],#pageArrows[hidden],#nameKeys[
 </nav><button id="dismiss" aria-label="Close panel">×</button>
 <section class="card" hidden id="instruments"><h2>Instruments</h2><div id="voiceBank"></div><div id="applyBar"><strong id="pickedVoice"></strong><button id="applyNew">New strings only</button><button class="primary" id="applyAll">All strings</button></div></section>
 <section class="card" hidden id="studio"><h2>Studio</h2><section>  <div class="group"><span class="lab">Key</span><button id="keyDown" class="sq" aria-label="Key down">‹</button><span id="keyVal" class="val"></span><button id="keyUp" class="sq" aria-label="Key up">›</button></div>  <div class="group"><span class="lab">Scale</span><button id="toneDown" class="sq" aria-label="Previous tone">‹</button><span id="toneVal" class="val wide"></span><button id="toneUp" class="sq" aria-label="Next tone">›</button></div></section>
-<div id="songGuide" hidden><div class="group"><span class="lab">Melody</span><button id="guideBack" class="sq" aria-label="Previous section">‹</button><span id="guideSection" class="val wide"></span><button id="guideNext" class="sq" aria-label="Next section">›</button></div><button id="guideReset">Restart section</button></div><div class="actions"><button id="instrumentTools">Instruments</button><button id="recordTools">Record</button><button id="mixTools">Mixer</button><button id="setBtn">Settings</button><button id="helpBtn">Help</button><button id="focusKey">Hide controls</button></div>
+<div id="songGuide" hidden><div class="group"><span class="lab" id="guideLabel">Melody</span><button id="guideBack" class="sq" aria-label="Previous section">‹</button><span id="guideSection" class="val wide"></span><button id="guideNext" class="sq" aria-label="Next section">›</button></div><div class="guideActions"><button id="guideReset">Restart section</button><button id="guideLoop" aria-pressed="false">Loop section</button></div></div><div class="actions"><button id="instrumentTools">Instruments</button><button id="recordTools">Record</button><button id="mixTools">Mixer</button><button id="setBtn">Settings</button><button id="helpBtn">Help</button><button id="focusKey">Hide controls</button></div>
 </section>
 <section class="card" hidden id="recordPanel"><h2>Record</h2>
 <div class="group"><span>Capture</span><button id="recMode" title="What the Record button captures: the picture with sound, or the sound alone">Video + sound</button></div><div class="group"><span>Stage shape</span><button id="shapeBtn" title="Stage shape: landscape 16:9 or vertical 9:16">16:9</button></div>
@@ -1068,7 +1068,7 @@ const INSTRUMENT_ORDER = Object.keys(INSTRUMENTS);
 // membership tests that cannot be fooled by names like "__proto__" arriving from a file
 const own = (table, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key);
 
-const MAX_STRINGS = 32;
+const MAX_STRINGS = 40;
 const MAX_LAYERS = 8;
 
 const state = {
@@ -1616,7 +1616,13 @@ function playEvent(ev, t, dest, o) {
 // ───────────────────────── beats, transport and loop layers ─────────────────────────
 // Patterns are 16 steps to a bar. x = hit, X = accent, o = open hat. Several bars alternate.
 // Bass: 0 root, 3 third, 5 fifth, 8 octave. Chords change once a bar.
+const feelBass=[0,0,2,3,8,7,5,5,8,7,3,0];
+const feelSteps=[0,6,8,10,14,18,32,38,40,42,46,50];
+const feelLengths=[1.8,1.7,1.7,1.8,2.1,10,1.8,1.7,1.7,1.8,2.1,2.2];
 const BEATS = {
+  feel:{name:'Feel Good Inc.',bpm:139,swing:0,labels:['Kick','Snare','Hats','Bass','Guitar'],
+    kick:['X---------x-----'],snare:['----X-------X---'],hats:['x-x-x-x-x-x-x-x-','x-x-x-x-x-x-x-o-'],
+    degrees:[0,4,3,6],chords:['x-----x---x---x-'],chordInst:'guitar',chordLen:.55,bassInst:'bass'},
   boombap: { name: 'Boom bap', bpm: 88, swing: 0.16, labels: ['Kick', 'Snare', 'Hats', 'Bass', 'Chords'],
     kick: ['X-----x---x-----', 'X-----x--x-x----'], snare: ['----X-------X---'], hats: ['x-x-x-x-x-x-x-x-'],
     bass: ['0-----0---0-----', '0-----0--0-5----'], chords: ['x--x------x-----'], chordInst: 'piano', bassInst: 'bass', chordLen: 0.6 },
@@ -1637,7 +1643,7 @@ const BEATS = {
     bass: ['0-------0-----5-'], chords: ['x-------------x-'], chordInst: 'oud', bassInst: 'bass', chordLen: 1,
     kickAs: 'dum', snareAs: 'tak', hatAs: 'riq' },
 };
-const BEAT_ORDER = ['boombap', 'house', 'lofi', 'trap', 'dembow', 'maqsum'];
+const BEAT_ORDER = ['boombap', 'house', 'lofi', 'trap', 'dembow', 'maqsum','feel'];
 const PARTS = ['kick', 'snare', 'hats', 'bass', 'chords'];
 // four-bar chord progressions, as scale degrees of the song's parent scale
 const PROGS = { major: [0, 4, 5, 3], minor: [0, 5, 2, 6], dorian: [0, 3, 0, 6], hijaz: [0, 1, 0, 6] };
@@ -1671,8 +1677,16 @@ function scheduleStep(step, t, o) {
     if (c !== '-') playDrum(c === 'o' ? 'ohat' : (B.hatAs || 'hat'), t, s % 4 === 0 ? 0.8 : 0.5, audio.beat);
   }
   const parent = SCALES[state.scale].parent;
-  const deg = PROGS[parent][bar % 4];
-  if (P.bass) {
+  const deg = (B.degrees||PROGS[parent])[bar % 4];
+  if (P.bass && B===BEATS.feel) {
+    const i=feelSteps.indexOf(step%64);
+    if(i>=0){
+      const pitch=24+state.key+feelBass[i];
+      const voice=playNote('bass',pitch,t,.82,audio.beat,1,{held:true});
+      const end=t+feelLengths[i]*stepDur();
+      if(voice?.gate){voice.gate.gain.setValueAtTime(1,end);voice.gate.gain.linearRampToValueAtTime(0,end+.035)}
+    }
+  } else if (P.bass) {
     const c = pick(B.bass);
     if (c !== '-') {
       const add = { 0: 0, 3: 2, 5: 4, 8: 7 }[c] || 0;
@@ -1684,7 +1698,7 @@ function scheduleStep(step, t, o) {
   if (P.chords) {
     const c = pick(B.chords);
     if (c !== '-') {
-      const tones = B.seventh ? [0, 2, 4, 6] : [0, 2, 4];
+      const tones = B.seventh || (B===BEATS.feel&&deg===4) ? [0, 2, 4, 6] : [0, 2, 4];
       tones.forEach((k, i) => {
         let m = scaleDegree(parent, state.key, 3, deg + k);
         while (m > 76) m -= 12;
@@ -1820,7 +1834,7 @@ function undoLayer() {
 function chordDegNow() {
   if (!transport.follow || !transport.playing || !audio.ctx) return null;
   const bar = Math.floor(Math.max(stepAt(audio.ctx.currentTime) + 0.6, 0) / 16);     // a touch early counts as the next bar
-  return PROGS[SCALES[state.scale].parent][bar % 4];
+  return (BEATS[transport.beat].degrees||PROGS[SCALES[state.scale].parent])[bar % 4];
 }
 function chordLabel(deg) {
   const parent = SCALES[state.scale].parent;
@@ -1853,7 +1867,7 @@ function zoneInfo(s, z) {
   const oct = INSTRUMENTS[s.inst].oct + s.oct;
   // One vibrating length per string. Stage coordinates stay fixed on window resize.
   const target = 12 * (oct + 1) + root + (s.tuning||0) + 12 * Math.log2(400 / Math.max(1,strLen(s)));
-  const cd = chordDegNow(), parent = cd == null ? sc.parent : SCALES[state.scale].parent;
+  const cd = s.keyStyle&&guideSong==='feel'?null:chordDegNow(), parent = cd == null ? sc.parent : SCALES[state.scale].parent;
   const key = cd == null ? root : state.key;
   const chord = s.mode === 'chord';
   const steps = cd == null ? (chord && strScale(s)!=='chromatic' ? SCALES[parent].steps : sc.steps)
@@ -1867,7 +1881,7 @@ function zoneInfo(s, z) {
       if(delta < best){best=delta; m=note; degree=i;}
     }
   }
-  const name = spell(m,key,parent);
+  const name = spell(m,key,s.keyStyle&&guideSong==='feel'?'minor':parent);
   if(!chord) return {notes:[m],label:name+(Math.floor(m/12)-1)};
   if(cd != null){
     const notes=[0,1,2].map(k=>m+steps[(degree+k)%3]-steps[degree]+12*Math.floor((degree+k)/3));
@@ -1960,24 +1974,47 @@ const vocalGuide=(()=>{
  const parts=[['Verse 1',opening.concat(verse,lift)],['Chorus',chorus],['Verse 2',second],['Chorus 2',chorus],['Final chorus',chorus]];
  return parts.map(([name,lines])=>({name,notes:[...lines.join('').replaceAll(' ','')].map(c=>pitch[c])}));
 })();
+// Concert pitch in E-flat minor. Practice prompts advance from player input only.
+const feelGuide=(()=>{
+ const guitar=[63,65,66,68,70,71,73]; // E-flat through D-flat
+ const phrase=degrees=>[...degrees].map(d=>guitar[+d]);
+ const lift=phrase('01234643'),answer=phrase('32023');
+ const chorus=[...lift,...answer,...lift,...answer,65,63,61];
+ const line=phrase('4433220202'),response=phrase('0022022020');
+ return [
+   {name:'Bass riff',role:'low',notes:feelBass.map(n=>27+n)},
+   {name:'Guitar hook',role:'lead',notes:[75,70,75,70,73,68,73,68,71,68,71,63,65,63]},
+   {name:'Verse',role:'lead',notes:[...line,...response,...phrase('443220202'),...response]},
+   {name:'Chorus',role:'lead',notes:[...chorus,...chorus]},
+   {name:'Drums',role:'kit',notes:['kick','hat','snare','hat','hat','kick','snare','hat','kick','hat','snare','hat','hat','kick','snare','ohat']}
+ ];
+})();
+let guideSong=null,guideLoop=false;
+function sections(){return guideSong==='feel'?feelGuide:vocalGuide}
 let guidePart=-1,guideStep=0,guideFlash=-1;
 function setGuide(part,step=0){
  guidePart=part;guideStep=step;guideFlash=-1;
  const box=$('#songGuide');box.hidden=part<0;
- if(part>=0)$('#guideSection').textContent=vocalGuide[part].name;
+ $('#guideLabel').textContent=guideSong==='feel'?'Guide':'Melody';
+ $('#guideLoop').setAttribute('aria-pressed',String(guideLoop));
+ if(part>=0)$('#guideSection').textContent=sections()[part].name;
 }
 function guideTarget(s){
- return guidePart>=0&&(s.keyStyle==='white'||s.keyStyle==='black')&&s.mode==='notes'&&
- zoneInfo(s,0).notes?.[0]===vocalGuide[guidePart].notes[guideStep]+state.key-8;
+ if(guidePart<0||!s.keyStyle||s.mode!=='notes')return false;
+ const part=sections()[guidePart],target=part.notes[guideStep];
+ if(part.role==='kit')return s.keyStyle==='kit'&&s.hit===target&&s.inst==='drums';
+ if(part.role==='low'?s.keyStyle!=='low':!['white','black'].includes(s.keyStyle))return false;
+ return zoneInfo(s,0).notes?.[0]===target+state.key-(guideSong==='feel'?3:8);
 }
 function advanceVocal(s){
  if(!guideTarget(s))return;
- if(++guideStep===vocalGuide[guidePart].notes.length)setGuide((guidePart+1)%vocalGuide.length);
+ if(++guideStep===sections()[guidePart].notes.length)setGuide(guideLoop?guidePart:(guidePart+1)%sections().length);
  guideFlash=nowS();
 }
+
 function paintGuide(s,t,L,width){
  if(!guideTarget(s))return;
- const notes=vocalGuide[guidePart].notes;
+ const notes=sections()[guidePart].notes;
  let count=1;while(notes[guideStep+count]===notes[guideStep])count++;
  const pop=clamp(1-(t-guideFlash)/.22,0,1);
  g.save();
@@ -1989,13 +2026,17 @@ function paintGuide(s,t,L,width){
  g.restore();
 }
 
+let lastBassVoice=null;
 function pluck(s, u, vel, down, quiet) {
   if(!quiet)advanceVocal(s);
   initAudio();
   const n = zoneCount(s), z = clamp(Math.floor(u * n), 0, n - 1);
   const info = zoneInfo(s, z);
   const ev = info.drum ? { inst: s.inst, drum: info.drum, vel } : { inst: s.inst, notes: info.notes, vel, down: !!down };
-  const vs = playEvent(ev, audio.ctx.currentTime, audio.music);
+  const manualBass=s.keyStyle==='low'&&s.inst==='bass'&&s.mode==='notes';
+  if(manualBass&&lastBassVoice)releaseVoice(lastBassVoice);
+  const vs = playEvent(ev, audio.ctx.currentTime, audio.music,manualBass?{held:true}:null);
+  if(manualBass)lastBassVoice=vs[0]||null;
   keepVoices(s, vs);
   captureEvent(ev);
   const t = nowS();
@@ -2195,6 +2236,9 @@ function nearestDot(p, r) {
   let best = null, bd = r;
   for (const s of state.strings) { const d = dist(p, strMid(s)); if (d < bd) { bd = d; best = s; } }
   return best;
+}
+function keyWidth(s){
+  return Math.min(1,W/1280)*({kit:60,low:47,chord:58,black:40,white:51}[s.keyStyle]||51)
 }
 function distToString(p, s) {
   const dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, L2 = dx * dx + dy * dy || 1;
@@ -2606,7 +2650,7 @@ function pinchDown(h, t) {
       const pid='h'+state.hands.indexOf(h)+'-pinch';
       let target=null,best=Infinity,radius=0;
       for(const s of state.strings){
-        const r=s.keyStyle?Math.min(1,W/1280)*(s.keyStyle==='black'?21:s.keyStyle==='white'?26:29):clamp(dist(h.lm[0],h.lm[9])*.19,14,24);
+        const r=s.keyStyle?keyWidth(s)/2+1:clamp(dist(h.lm[0],h.lm[9])*.19,14,24);
         const distance=distToString(h.cursor,s);
         if(distance<=r&&distance<best){target=s;best=distance;radius=r}
       }
@@ -2790,7 +2834,7 @@ function initPointer() {
       if(!modalOpen())sweep('mouse',p,e.timeStamp/1000);
       forgetPointer('mouse');
       if(!modalOpen()&&dist(p,d.from)<6&&d.hits===state.counts.plucks){
-        const key=state.strings.find(s=>s.keyStyle&&distToString(p,s)<Math.min(1,W/1280)*(s.keyStyle==='chord'?29:s.keyStyle==='black'?20:26));
+        const key=state.strings.find(s=>s.keyStyle&&distToString(p,s)<keyWidth(s)/2+1);
         if(key)pluck(key,.5,.72,false);
         else if(d.dot)openMenu(d.dot,'hub');
       }
@@ -2940,11 +2984,11 @@ function drawString(s,t,preview=false){
  const quiet=tuning||!!s.pull;
  const age=t-s.vib.t0,amp=s.vib.amp*.66*Math.exp(-age*4),n=zoneCount(s);
  const flash=clamp(amp/10,0,1),p=s.vib.pos;
- const keyColor={chord:'#ffd397',white:'#fff5e8',black:'#c1b3ff'}[s.keyStyle];
+ const keyColor={low:'#9fbeff',kit:'#ff9988',chord:'#ffd397',white:'#fff5e8',black:'#c1b3ff'}[s.keyStyle];
  const col=keyColor||(s.inst==='harp'?['#ffc991','#ffd4ae','#ffb6b5','#efbbda','#cebdff','#b5c6ff','#b1e1ed','#a6ecdf'][Math.floor((zoneInfo(s,0).notes[0]+1)%12*8/12)]:INSTRUMENTS[s.inst].color);
  g.save();g.translate(x,y);g.rotate(Math.atan2(dy,dx));g.lineCap='round';
  if(keyColor){
-   const width=Math.min(1,W/1280)*(s.keyStyle==='chord'?58:s.keyStyle==='black'?40:51);
+   const width=keyWidth(s);
    rrect(-12,-width/2,L+24,width,10);
    g.fillStyle=s.keyStyle==='black'?'#0b0b20ce':hexA(col,s.keyStyle==='chord'?.08:.13);g.fill();
    g.fillStyle=hexA(col,flash*.23+(s.near?.04:0));g.fill();
@@ -2990,7 +3034,8 @@ function drawString(s,t,preview=false){
 
 
  if((preview||state.settings.labels||held)&&!state.menu){
-   if(n===1)label(zoneInfo(s,0).label,clamp(x-dx/L*(keyColor?32:22),20,W-20),clamp(y-dy/L*(keyColor?32:22),18,H-18),held?18:s.keyStyle==='chord'?21:keyColor?16:14,col,'center',held?700:500,!!held);
+   if(s.keyStyle==='kit'&&n===1&&Math.abs(dx)>Math.abs(dy))label(zoneInfo(s,0).label,x+dx/2,clamp(y+dy/2+46,18,H-18),16,col,'center',600,false);
+   else if(n===1)label(zoneInfo(s,0).label,clamp(x-dx/L*(keyColor?32:22),20,W-20),clamp(y-dy/L*(keyColor?32:22),18,H-18),held?18:s.keyStyle==='chord'?21:keyColor?16:14,col,'center',held?700:500,!!held);
    else if(s.near)for(let j=0;j<n;j++){let u=(j+.5)/n;label(zoneInfo(s,j).label,x+dx*u+dy/L*18,y+dy*u-dx/L*18,11,col)}
    if(!s.keyStyle&&!quiet&&s.near&&dist(state.mouse,strMid(s))<19)label(INSTRUMENTS[s.inst].name,x+dx/2,y+dy/2-27,13,col);
  }
@@ -3308,6 +3353,10 @@ function drawDebug() {
 function render(t, dt) {
   drawBackdrop();
   drawHands(t);
+  if(guideSong==='feel'&&state.settings.labels&&state.strings.length&&!state.placing&&!document.body.classList.contains('clean')){
+    const heading=(name,x,y,color)=>label(name,x*W/1280,y*H/720,15,color,'center',600,true);
+    heading('Bass',220,114,'#a6c8ff');heading('Guitar',837,114,'#ffe6cb');
+  }
   const pts = gatherPointers();
   for (const s of state.strings) {
     s.near = pts.some(p => distToString(p, s) < 90);
@@ -3583,6 +3632,18 @@ const STARTERS = [
         return [x,black?302:564,x,black?153:375,'flute','chromatic',0,'notes',null,black?'black':'white',i-20]
       })
     ]},
+  {id:'feel',name:'Feel Good Inc.',key:3,scale:'minor',shape:'landscape',instrument:'guitar',
+   beat:'feel',bpm:139,parts:['kick','snare','hats'],loopBars:4,
+   strings:[
+     ...[0,2,3,5,7,8,12].map((semi,i)=>[55+55*i,502,55+55*i,160,'bass','minor',0,'notes',null,'low',semi]),
+     ...Array.from({length:25},(_,i)=>{
+       const pos=[0,.5,1,1.5,2,3,3.5,4,4.5,5,5.5,6][i%12]+7*Math.floor(i/12);
+       const x=445+pos*56,black=!Number.isInteger(pos);
+       return [x,black?273:502,x,black?151:343,'guitar','chromatic',1,'notes',null,black?'black':'white',i-3]
+     }),
+     ...['kick','snare','hat','ohat'].map((hit,i)=>[65+i*310,610,285+i*310,610,'drums',null,0,'notes',hit,'kit',0])
+   ]},
+
   { id: 'band', name: 'Small band', note: 'Lead guitar, electric piano chords, bass and drums', key: 9, scale: 'minor', beat: 'boombap', bpm: 88, parts: ['kick', 'snare', 'hats'],
     strings: [[300, 170, 980, 150, 'guitar', 'pentamin', 0], [260, 290, 1020, 280, 'epiano', 'minor', 0, 'chord'], [240, 430, 640, 470, 'bass', 'minor', 0], [700, 470, 1060, 420, 'drums']] },
   { id: 'circle', name: 'Drum circle', note: 'Drum kit, hand drums, marimba and 808 bass', key: 2, scale: 'pentamaj', beat: 'dembow', bpm: 96, parts: ['kick'],
@@ -3593,14 +3654,14 @@ const STARTERS = [
     strings: [[300, 170, 980, 150, 'violin', null, 0], [280, 300, 1000, 290, 'cello', null, 0], [300, 420, 700, 450, 'voices', null, 0, 'chord'], [740, 440, 1040, 400, 'flute', null, 0]] },
 ];
 function starterSetup(S) {
-  return { v: 1, name: S.name, song:S.id, shape:S.shape,instrument:S.instrument,w: 1280, h: 720, key: S.key, scale: S.scale, beat: S.beat, bpm: S.bpm, loopBars: 2, follow: false,
+  return { v: 1, name: S.name, song:S.id, shape:S.shape,instrument:S.instrument,w: 1280, h: 720, key: S.key, scale: S.scale, beat: S.beat, bpm: S.bpm, loopBars: S.loopBars||2, follow: false,
     parts: Object.fromEntries(PARTS.map(p => [p, S.parts.includes(p)])), layers: [],
     strings: S.strings.map(([ax, ay, bx, by, inst, scale, oct, mode,hit,keyStyle,interval]) => ({ keyStyle,tuning: keyStyle?interval-12*Math.log2(400/Math.hypot(bx-ax,by-ay)):0,a: [ax, ay], b: [bx, by], inst, hit, scale: scale || null, root: null, oct: oct || 0, mode: mode || 'notes' })) };
 }
 
 function snapshot(name) {
   const r = v => Math.round(v * 10) / 10;
-  return { v: 1, name,song:guidePart>=0?'viva':null,section:guidePart,step:guideStep, instrument:state.instrument,saved: Date.now(), w: W, h: H, shape: state.shape, key: state.key, scale: state.scale,
+  return { v: 1, name,song:guideSong,guideLoop,section:guidePart,step:guideStep, instrument:state.instrument,saved: Date.now(), w: W, h: H, shape: state.shape, key: state.key, scale: state.scale,
     beat: transport.beat, bpm: transport.bpm, parts: Object.assign({}, transport.parts), loopBars: transport.loopBars, follow: transport.follow,
     strings: state.strings.map(s => ({ a: [r(s.a.x), r(s.a.y)], b: [r(s.b.x), r(s.b.y)], inst:s.inst,hit:s.hit,keyStyle:s.keyStyle,tuning:s.tuning, scale: s.scale, root: s.root, oct: s.oct, mode: s.mode })),
     layers: transport.layers.map(L => ({ len: L.len, offset: L.offset, vol: L.vol, muted: L.muted, events: L.events })) };
@@ -3609,6 +3670,8 @@ function snapshot(name) {
 // Everything is checked on the way in, because a setup can come from a file.
 function applySetup(d) {
   if (!d || !Array.isArray(d.strings)) { toast('Invalid setup file.'); return false; }
+  if(lastBassVoice){releaseVoice(lastBassVoice);lastBassVoice=null}
+  if(transport.playing&&(guideSong==='feel'||d.song==='feel'))stopTransport();
   const num = (v, a, b, def) => (Number.isFinite(+v) ? clamp(+v, a, b) : def);
   closeMenu(); state.preview = null; state.cleared = null;
   state.strings.slice().forEach(s => { for (const pid in s.holds) endHold(s, pid); });
@@ -3617,8 +3680,10 @@ function applySetup(d) {
   transport.rec = null;
   if ((d.shape === 'vertical' || d.shape === 'landscape') && d.shape !== state.shape) setShape(d.shape);
 
-  const section=Math.round(num(d.section,0,vocalGuide.length-1,0));
-  setGuide(d.song==='viva'?section:-1,Math.round(num(d.step,0,vocalGuide[section].notes.length-1,0)));
+  guideSong=['feel','viva'].includes(d.song)?d.song:null;
+  guideLoop=!!d.guideLoop;
+  const section=Math.round(num(d.section,0,sections().length-1,0));
+  setGuide(guideSong?section:-1,Math.round(num(d.step,0,sections()[section].notes.length-1,0)));
   state.key = Math.round(num(d.key, 0, 11, state.key));
   if (own(SCALES, d.scale)) state.scale = d.scale;
   state.instrument=own(INSTRUMENTS,d.instrument)?d.instrument:own(INSTRUMENTS,d.strings[0]?.inst)?d.strings[0].inst:'harp';
@@ -3634,7 +3699,7 @@ function applySetup(d) {
     const a = { x: num(o.a[0], -200, 4000, 0) * sx, y: num(o.a[1], -200, 4000, 0) * sy };
     const b = { x: num(o.b[0], -200, 4000, 0) * sx, y: num(o.b[1], -200, 4000, 0) * sy };
     if (dist(a, b) < 40) continue;
-    addString(a, b, { silent:true,hit:o.hit,keyStyle:['black','white','chord'].includes(o.keyStyle)?o.keyStyle:null,tuning:num(o.tuning,-96,96,0),inst: own(INSTRUMENTS, o.inst) ? o.inst : 'guitar', scale: own(SCALES, o.scale) ? o.scale : null,
+    addString(a, b, { silent:true,hit:o.hit,keyStyle:['black','white','chord','low','kit'].includes(o.keyStyle)?o.keyStyle:null,tuning:num(o.tuning,-96,96,0),inst: own(INSTRUMENTS, o.inst) ? o.inst : 'guitar', scale: own(SCALES, o.scale) ? o.scale : null,
       root: o.root == null ? null : Math.round(num(o.root, 0, 11, 0)), oct: Math.round(num(o.oct, -2, 2, 0)), mode: o.mode === 'chord' ? 'chord' : 'notes' });
   }
   for (const L of (Array.isArray(d.layers) ? d.layers : []).slice(0, MAX_LAYERS)) {
@@ -3982,9 +4047,10 @@ function renderEditor(){
  $('#stringRoot').innerHTML=choice('root','','Auto',s.root==null)+NOTE_NAMES.map((n,i)=>choice('root',i,n,s.root===i)).join('');
 }
 function initBench(){
- $('#guideBack').onclick=()=>setGuide((guidePart+vocalGuide.length-1)%vocalGuide.length);
- $('#guideNext').onclick=()=>setGuide((guidePart+1)%vocalGuide.length);
+ $('#guideBack').onclick=()=>setGuide((guidePart+sections().length-1)%sections().length);
+ $('#guideNext').onclick=()=>setGuide((guidePart+1)%sections().length);
  $('#guideReset').onclick=()=>setGuide(guidePart);
+ $('#guideLoop').onclick=()=>{guideLoop=!guideLoop;$('#guideLoop').setAttribute('aria-pressed',String(guideLoop))};
  initInstruments();$('#instrumentTools').onclick=()=>openModal('instruments');
  for(const name of Object.keys(panelNames)){
    const b=$('#go_'+name);if(b)b.onclick=()=>openModal(name)
@@ -4221,6 +4287,7 @@ function refreshUI() {
   $('#barsVal').textContent = transport.loopBars === 1 ? '1 bar' : transport.loopBars + ' bars';
   $('#playBtn').classList.toggle('on', transport.playing);
   $('#playLabel').textContent = transport.playing ? 'Stop' : 'Play';
+  $('#followBtn').hidden=guideSong==='feel';
   const B = BEATS[transport.beat];
   $$('#beatChips .chip').forEach(b => b.classList.toggle('on', b.dataset.beat === transport.beat));
   $$('#partChips .chip').forEach((b, i) => { b.textContent = B.labels[i]; b.classList.toggle('on', transport.parts[b.dataset.part]); });
