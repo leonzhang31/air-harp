@@ -419,6 +419,7 @@ body:not(.camera) .handcursor,.handcursor[hidden],#pageArrows[hidden],#nameKeys[
 @media(max-width:670px){#top #rail button,body.camera #top #rail button{font-size:13px;padding-inline:6px}#top #rail{gap:0}#top #clearBtn{min-width:auto}#top #clearBtn svg{display:none}.voiceGrid{grid-template-columns:repeat(2,minmax(0,1fr))}#applyBar{flex-wrap:wrap}#applyBar strong{width:100%}#applyBar button{flex:1;padding-inline:4px}}
 @media(max-width:490px){#top.bar{grid-template-columns:1fr 1fr;row-gap:8px}#top #rail{grid-column:1/-1;grid-row:2;justify-self:center}#top #rail button{padding-inline:7px}#top .rightTools{grid-column:2;grid-row:1}body.camera #top #placeMode{top:10px;left:48px}#top #recBtn.recording{position:static}#top #rail button,body.camera #top #rail button{font-size:12px}#workbench.fly .shell .card{max-height:calc(100dvh - 144px)}}
 
+#songGuide{margin:0 0 14px}#songGuide .group{display:flex;align-items:center;gap:8px}#guideSection{flex:1;text-align:center}#guideReset{width:100%;margin-top:8px}
 </style>
 </head>
 <body>
@@ -507,7 +508,7 @@ body:not(.camera) .handcursor,.handcursor[hidden],#pageArrows[hidden],#nameKeys[
 </nav><button id="dismiss" aria-label="Close panel">×</button>
 <section class="card" hidden id="instruments"><h2>Instruments</h2><div id="voiceBank"></div><div id="applyBar"><strong id="pickedVoice"></strong><button id="applyNew">New strings only</button><button class="primary" id="applyAll">All strings</button></div></section>
 <section class="card" hidden id="studio"><h2>Studio</h2><section>  <div class="group"><span class="lab">Key</span><button id="keyDown" class="sq" aria-label="Key down">‹</button><span id="keyVal" class="val"></span><button id="keyUp" class="sq" aria-label="Key up">›</button></div>  <div class="group"><span class="lab">Scale</span><button id="toneDown" class="sq" aria-label="Previous tone">‹</button><span id="toneVal" class="val wide"></span><button id="toneUp" class="sq" aria-label="Next tone">›</button></div></section>
-<div class="actions"><button id="instrumentTools">Instruments</button><button id="recordTools">Record</button><button id="mixTools">Mixer</button><button id="setBtn">Settings</button><button id="helpBtn">Help</button><button id="focusKey">Hide controls</button></div>
+<div id="songGuide" hidden><div class="group"><span class="lab">Melody</span><button id="guideBack" class="sq" aria-label="Previous section">‹</button><span id="guideSection" class="val wide"></span><button id="guideNext" class="sq" aria-label="Next section">›</button></div><button id="guideReset">Restart section</button></div><div class="actions"><button id="instrumentTools">Instruments</button><button id="recordTools">Record</button><button id="mixTools">Mixer</button><button id="setBtn">Settings</button><button id="helpBtn">Help</button><button id="focusKey">Hide controls</button></div>
 </section>
 <section class="card" hidden id="recordPanel"><h2>Record</h2>
 <div class="group"><span>Capture</span><button id="recMode" title="What the Record button captures: the picture with sound, or the sound alone">Video + sound</button></div><div class="group"><span>Stage shape</span><button id="shapeBtn" title="Stage shape: landscape 16:9 or vertical 9:16">16:9</button></div>
@@ -1874,7 +1875,11 @@ function zoneInfo(s, z) {
   }
   if(strScale(s)==='chromatic')return {notes:[m,m+4,m+7],label:name};
   const notes=[0,2,4].map(k=>m+steps[(degree+k)%7]-steps[degree]+12*Math.floor((degree+k)/7));
-  return {notes,label:name+(notes[2]-m===6?'°':notes[1]-m===3?'m':notes[2]-m===8?'+':'')};
+  const chordName=name+(notes[2]-m===6?'°':notes[1]-m===3?'m':notes[2]-m===8?'+':'');
+  // Give the preset's tonic a low root and fifth, like a fourth-fret barre chord.
+  if(s.keyStyle==='chord'&&s.inst==='guitar'&&degree===0&&parent==='major'&&m>=52)
+    return {notes:[m-12,m-5,...notes],label:chordName};
+  return {notes,label:chordName};
 
 
 
@@ -1942,7 +1947,50 @@ function clearStrings() {
 }
 
 // Sound a string at position u (0..1 along it).
+// Simplified vocal practice in A flat. Each token is an attack, never a timer.
+const vocalGuide=(()=>{
+ const pitch={f:53,g:55,a:56,b:58,c:60,d:61,e:63,F:65,G:67,A:68};
+ const call=n=>'c'.repeat(n)+'db', answer='babba'+'ceF',fall='babbcagf',turn='acba';
+ const opening=[call(4),answer,call(7),fall];
+ const verse=[call(4),'babbb' +fall,call(5),'a'+turn+'a'+turn];
+ const lift=['aFFFFce','eeeAedc',call(8),'a'+turn+'aaccbaa'];
+ const hook='FFFeFebcd',reply='eeececFGA';
+ const chorus=['A'+hook,reply,hook,'ee'+reply,'FFFeFGGG','eeeeddcc'+call(3),'abag gcga'];
+ const second=[call(8),'b'+answer.slice(0,4)+'ceF',call(7),'a'+turn+'aa'+'cba','FFFFFFce','eeeeeeedc',call(7),'a'+turn+'a'+turn];
+ const parts=[['Verse 1',opening.concat(verse,lift)],['Chorus',chorus],['Verse 2',second],['Chorus 2',chorus],['Final chorus',chorus]];
+ return parts.map(([name,lines])=>({name,notes:[...lines.join('').replaceAll(' ','')].map(c=>pitch[c])}));
+})();
+let guidePart=-1,guideStep=0,guideFlash=-1;
+function setGuide(part,step=0){
+ guidePart=part;guideStep=step;guideFlash=-1;
+ const box=$('#songGuide');box.hidden=part<0;
+ if(part>=0)$('#guideSection').textContent=vocalGuide[part].name;
+}
+function guideTarget(s){
+ return guidePart>=0&&(s.keyStyle==='white'||s.keyStyle==='black')&&s.mode==='notes'&&
+ zoneInfo(s,0).notes?.[0]===vocalGuide[guidePart].notes[guideStep]+state.key-8;
+}
+function advanceVocal(s){
+ if(!guideTarget(s))return;
+ if(++guideStep===vocalGuide[guidePart].notes.length)setGuide((guidePart+1)%vocalGuide.length);
+ guideFlash=nowS();
+}
+function paintGuide(s,t,L,width){
+ if(!guideTarget(s))return;
+ const notes=vocalGuide[guidePart].notes;
+ let count=1;while(notes[guideStep+count]===notes[guideStep])count++;
+ const pop=clamp(1-(t-guideFlash)/.22,0,1);
+ g.save();
+ g.fillStyle=hexA('#62fbd4',.17+.13*pop);g.fill();
+ g.strokeStyle='#85f8d9';g.lineWidth=2;g.stroke();
+ g.translate(L-9,0);g.rotate(-Math.atan2(s.b.y-s.a.y,s.b.x-s.a.x));
+ g.beginPath();g.arc(0,0,count>1?10:5,0,Math.PI*2);g.fillStyle='#90ffe0';g.fill();
+ if(count>1)label(String(count),0,0,13,'#102d31','center',700,false);
+ g.restore();
+}
+
 function pluck(s, u, vel, down, quiet) {
+  if(!quiet)advanceVocal(s);
   initAudio();
   const n = zoneCount(s), z = clamp(Math.floor(u * n), 0, n - 1);
   const info = zoneInfo(s, z);
@@ -2005,9 +2053,10 @@ function holdNote(s, h, t) {
   }
 }
 const rollGap = s => (INSTRUMENTS[s.inst].kit && transport.playing ? stepDur() : 0.095);
-function startHold(s, pid, u, t) {
-  const h = s.holds[pid] = { u, t0: t, seen: t, voices: [], key: null, next: 0 };
+function startHold(s, pid, u, t, direct=false) {
+  const h = s.holds[pid] = { u, direct, t0: t, seen: t, voices: [], key: null, next: 0 };
   state.counts.holds = (state.counts.holds || 0) + 1;
+  if(SUSTAINS[s.inst]&&(direct||t-(s.last[pid]??-Infinity)>.32))advanceVocal(s);
   holdNote(s, h, t);
 }
 function endHold(s, pid) {
@@ -2049,7 +2098,7 @@ function sweep(pid, P, t) {
     const h = s.holds[pid];
     if (h) {
       h.seen = t;
-      if (Math.abs(d) > HOLD_OUT || up < -0.04 || up > 1.04) { endHold(s, pid); s.track[pid] = { side, d, x: P.x, y: P.y, t }; }
+      if (h.direct ? distToString(P,s)>h.direct : (Math.abs(d) > HOLD_OUT || up < -0.04 || up > 1.04)) { endHold(s, pid); s.track[pid] = { side, d, x: P.x, y: P.y, t }; }
       else { h.u = clamp(up, 0, 0.999); holdNote(s, h, t); }
       continue;
     }
@@ -2301,7 +2350,7 @@ async function loadTracker() {
   const make = delegate => vision.HandLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: TRACKER.model, delegate },
     runningMode: 'VIDEO', numHands: 2,
-    minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+    minHandDetectionConfidence: 0.72, minHandPresenceConfidence: 0.61, minTrackingConfidence: 0.45,
   });
   if (TRACKER.delegate === 'CPU') { cam.tracker = await make('CPU'); cam.delegate = 'CPU'; return; }
   try { cam.tracker = await make('GPU'); cam.delegate = 'GPU'; }
@@ -2312,11 +2361,11 @@ async function startCamera(setStatus,home=false,valid=()=>true) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser cannot open a camera from here.');
   setStatus('Waiting for camera permission…');
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false,
+    video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 }, facingMode: 'user' }, audio: false,
   });
   const v = cam.video = $('#cam');
   if(!valid()){stream.getTracks().forEach(tr=>tr.stop());return}
-  v.srcObject=stream;cam.lastVT=-1;
+  v.srcObject=stream;cam.lastVT=-1;cam.candidates=[];
   try{
     await v.play();
     if(!valid()||v.srcObject!==stream)throw Error('Camera changed');
@@ -2341,6 +2390,36 @@ function videoFit() {
   const sc = Math.max(W / vw, H / vh);
   return { vw, vh, sc, ox: (W - vw * sc) / 2, oy: (H - vh * sc) / 2 };
 }
+// Require a visible palm and separated fingers before admitting a new track.
+// Once acquired, a hand can curl or turn edge-on without needing to reopen.
+function confirmedHands(frames,t){
+  const previous=(cam.candidates||[]).filter(c=>t-c.seen<.32);
+  const next=[],accepted=[];
+  for(const lm of frames){
+    if(lm.length!==21||lm.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))continue;
+    const length=dist(lm[0],lm[9]),span=dist(lm[5],lm[17]);
+    const size=Math.max(length,span);
+    if(size<Math.min(W,H)*.04||Math.min(length,span)<size*.12)continue;
+    const center={x:(lm[0].x+lm[9].x)/2,y:(lm[0].y+lm[9].y)/2};
+    let match=null,limit=Math.min(245,Math.max(80,1.65*size));
+    for(const c of previous){
+      const delta=dist(center,c.center);
+      if(delta<limit&&size>c.size*.48&&size<c.size*2.1){match=c;limit=delta}
+    }
+    if(match)previous.splice(previous.indexOf(match),1);
+    let ready=!!match?.ready;
+    if(!ready){
+      const area=Math.abs((lm[5].x-lm[0].x)*(lm[17].y-lm[0].y)-(lm[5].y-lm[0].y)*(lm[17].x-lm[0].x));
+      const extended=[5,9,13,17].filter(i=>dist(lm[i],lm[i+3])>.42*size&&dist(lm[0],lm[i+3])>1.12*size);
+      if(area<.18*size*size||extended.length<2||dist(lm[4],lm[8])<.46*size)continue;
+      ready=!!match&&t-match.seen<.18;
+    }
+    next.push({center,size,seen:t,ready});
+    if(ready)accepted.push(lm);
+  }
+  cam.candidates=next.concat(previous.filter(c=>c.ready)).slice(0,4);
+  return accepted;
+}
 function readHands(t) {
   const v = cam.video;
   if (!cam.tracker || !v || v.readyState < 2 || v.currentTime === cam.lastVT) return null;
@@ -2349,7 +2428,8 @@ function readHands(t) {
   const f = videoFit();
   cam.frames++;
   if (t - cam.fpsT > 1) { cam.trackFps = Math.round(cam.frames / (t - cam.fpsT)); cam.frames = 0; cam.fpsT = t; }
-  return (res.landmarks || []).map(lm => lm.map(p => ({ x: W - (p.x * f.vw * f.sc + f.ox), y: p.y * f.vh * f.sc + f.oy })));
+  const frames=(res.landmarks || []).map(lm => lm.map(p => ({ x: W - (p.x * f.vw * f.sc + f.ox), y: p.y * f.vh * f.sc + f.oy })));
+  return confirmedHands(frames,t);
 }
 function setPlacement(on){
   document.body.classList.toggle('camera',state.mode==='camera');
@@ -2381,12 +2461,22 @@ function processHands(dets, t) {
   const slots = state.hands;
   const D = [];
   for (const d of dets) {   // the tracker sometimes reports one hand twice
-    if (!D.some(e => dist(e[0], d[0]) < 70 && dist(e[8], d[8]) < 70)) D.push(d);
+    if(d?.length!==21||!d.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)))continue;
+    if (!D.some(e => [0,5,9,17,8].every(k=>dist(e[k],d[k])<32))) D.push(d);
   }
   D.length = Math.min(D.length, 2);
   const taken = [false, false], assign = [null, null], dUsed = [];
   const pairs = [];
-  D.forEach((d, i) => slots.forEach((h, j) => { if (h && h.present) pairs.push({ i, j, dd: dist(d[0], h.raw0) }); }));
+  D.forEach((d, i) => slots.forEach((h, j) => { if (h && h.present) {
+    const shift=clamp((t-h.seen)/.04,0,2);
+    const dd=[0,5,9,17].reduce((sum,k)=>sum+Math.hypot(d[k].x-h.lm[k].x-(h.vx||0)*shift,d[k].y-h.lm[k].y-(h.vy||0)*shift),0)/4;
+    pairs.push({i,j,dd});
+  } }));
+  if(pairs.length===4){
+    const [a,b,c,d]=pairs;
+    const cost=p=>p.dd>340?1000:p.dd;
+    pairs.splice(0,4,...(cost(a)+cost(d)<=cost(b)+cost(c)?[a,d]:[b,c]));
+  }
   pairs.sort((a, b) => a.dd - b.dd);
   for (const p of pairs) {
     if (dUsed[p.i] || taken[p.j] || p.dd > 340) continue;
@@ -2394,7 +2484,8 @@ function processHands(dets, t) {
   }
   D.forEach((d, i) => {
     if (dUsed[i]) return;
-    const j = !taken[0] ? 0 : !taken[1] ? 1 : -1;
+    const vacant=slots.findIndex((h,k)=>!taken[k]&&!h?.present);
+    const j = vacant>=0?vacant:!taken[0] ? 0 : !taken[1] ? 1 : -1;
     if (j < 0) return;
     if (slots[j] && slots[j].present) dropHand(j);
     slots[j] = newHand();
@@ -2402,10 +2493,15 @@ function processHands(dets, t) {
   });
   for (let j = 0; j < 2; j++) {
     if (assign[j]) updateHand(j, assign[j], t);
-    else if (slots[j] && slots[j].present && t - slots[j].seen > 0.25) dropHand(j);
+    else if(slots[j]?.present){
+      const h=slots[j],gap=t-h.seen;
+      h.missing=true;h.pc=0;
+      if(gap>.32)dropHand(j);
+      else if(gap>.16){forgetPointer('h'+j+'-');if(h.ui){discardPress(h);h.intent='used'}}
+    }
   }
   if(state.mode==='camera'){
-    for(let j=0;j<2;j++)if(!assign[j])forgetPointer('h'+j+'-');
+
     if(!state.placing)return;
   }
 
@@ -2450,6 +2546,14 @@ function endFx() {
 function updateHand(j, d, t) {
   const h = state.hands[j];
   const dt = h.seen ? t - h.seen : 0.033;
+  if(h.missing&&dt>.12)for(const s of state.strings)delete s.track['h'+j+'-pinch'];
+  if(h.raw0&&dt>0&&dt<.11){
+    for(const axis of ['x','y']){
+      const v='v'+axis;
+      h[v]=clamp((h[v]||0)*.4+.6*(d[0][axis]-h.raw0[axis])*.04/dt,-50,50);
+    }
+  }else h.vx=h.vy=0;
+  h.missing=false;
   h.raw0 = d[0];
   if (!h.lm) h.lm = d.map(p => ({ ...p }));
   else for (let k = 0; k < 21; k++) {
@@ -2474,6 +2578,10 @@ function updateHand(j, d, t) {
     if(h.pinch&&h.intent==='ui')dragUI(h);
     h.plucking=!state.placing && h.intent==='play' && h.pinch && h.ratio<=up && !state.menu && !modalOpen();
     if(h.plucking)sweep('h'+j+'-pinch',h.cursor,t);
+    else if(h.pinch&&h.intent==='play'&&h.pc===1&&!state.placing&&!modalOpen()){
+      // Suspend crossings during an uncertain release while keeping the held voice alive.
+      for(const s of state.strings)delete s.track['h'+j+'-pinch'];
+    }
     else forgetPointer('h'+j+'-');
     return;
   }
@@ -2493,7 +2601,22 @@ function pinchDown(h, t) {
   if (modalOpen()) { h.intent = 'tap'; return; }
   if(state.mode==='camera'){
 
-    if(!state.placing){h.intent='play';return}
+    if(!state.placing){
+      h.intent='play';
+      const pid='h'+state.hands.indexOf(h)+'-pinch';
+      let target=null,best=Infinity,radius=0;
+      for(const s of state.strings){
+        const r=s.keyStyle?Math.min(1,W/1280)*(s.keyStyle==='black'?21:s.keyStyle==='white'?26:29):clamp(dist(h.lm[0],h.lm[9])*.19,14,24);
+        const distance=distToString(h.cursor,s);
+        if(distance<=r&&distance<best){target=s;best=distance;radius=r}
+      }
+      if(target){
+        const {a,b}=target,dx=b.x-a.x,dy=b.y-a.y;
+        const u=clamp(((h.cursor.x-a.x)*dx+(h.cursor.y-a.y)*dy)/(dx*dx+dy*dy||1),0,.999);
+        startHold(target,pid,u,t,radius+6);
+      }
+      return
+    }
     const target=editTarget(h.cursor,true);
     if(!target){h.intent='free';return}
     const s=target.s||target.ep.s;
@@ -2825,7 +2948,7 @@ function drawString(s,t,preview=false){
    rrect(-12,-width/2,L+24,width,10);
    g.fillStyle=s.keyStyle==='black'?'#0b0b20ce':hexA(col,s.keyStyle==='chord'?.08:.13);g.fill();
    g.fillStyle=hexA(col,flash*.23+(s.near?.04:0));g.fill();
-   g.strokeStyle=hexA(col,.18+flash*.4);g.lineWidth=1;g.stroke()
+   g.strokeStyle=hexA(col,.18+flash*.4);g.lineWidth=1;g.stroke();paintGuide(s,t,L,width)
  }
  const path=new Path2D();path.moveTo(0,0);
  if(s.pull)path.lineTo(L*s.pull.u,-s.pull.d);
@@ -3142,6 +3265,10 @@ function drawHands(t) {
   for (const h of state.hands) {
     if (!h || !h.present || !h.lm) continue;
     const lm = h.lm;
+    if(h.missing){
+      if(state.settings.skeleton){g.save();g.globalAlpha=clamp(1-(t-h.seen)/.25,0,1);drawSkeleton(lm,h.pinch);g.restore()}
+      continue;
+    }
     if(state.settings.skeleton)drawSkeleton(lm,h.pinch);
     // playing fingertip
     const tips = state.mode==='camera'?[]:[8];
@@ -3466,14 +3593,14 @@ const STARTERS = [
     strings: [[300, 170, 980, 150, 'violin', null, 0], [280, 300, 1000, 290, 'cello', null, 0], [300, 420, 700, 450, 'voices', null, 0, 'chord'], [740, 440, 1040, 400, 'flute', null, 0]] },
 ];
 function starterSetup(S) {
-  return { v: 1, name: S.name, shape:S.shape,instrument:S.instrument,w: 1280, h: 720, key: S.key, scale: S.scale, beat: S.beat, bpm: S.bpm, loopBars: 2, follow: false,
+  return { v: 1, name: S.name, song:S.id, shape:S.shape,instrument:S.instrument,w: 1280, h: 720, key: S.key, scale: S.scale, beat: S.beat, bpm: S.bpm, loopBars: 2, follow: false,
     parts: Object.fromEntries(PARTS.map(p => [p, S.parts.includes(p)])), layers: [],
     strings: S.strings.map(([ax, ay, bx, by, inst, scale, oct, mode,hit,keyStyle,interval]) => ({ keyStyle,tuning: keyStyle?interval-12*Math.log2(400/Math.hypot(bx-ax,by-ay)):0,a: [ax, ay], b: [bx, by], inst, hit, scale: scale || null, root: null, oct: oct || 0, mode: mode || 'notes' })) };
 }
 
 function snapshot(name) {
   const r = v => Math.round(v * 10) / 10;
-  return { v: 1, name, instrument:state.instrument,saved: Date.now(), w: W, h: H, shape: state.shape, key: state.key, scale: state.scale,
+  return { v: 1, name,song:guidePart>=0?'viva':null,section:guidePart,step:guideStep, instrument:state.instrument,saved: Date.now(), w: W, h: H, shape: state.shape, key: state.key, scale: state.scale,
     beat: transport.beat, bpm: transport.bpm, parts: Object.assign({}, transport.parts), loopBars: transport.loopBars, follow: transport.follow,
     strings: state.strings.map(s => ({ a: [r(s.a.x), r(s.a.y)], b: [r(s.b.x), r(s.b.y)], inst:s.inst,hit:s.hit,keyStyle:s.keyStyle,tuning:s.tuning, scale: s.scale, root: s.root, oct: s.oct, mode: s.mode })),
     layers: transport.layers.map(L => ({ len: L.len, offset: L.offset, vol: L.vol, muted: L.muted, events: L.events })) };
@@ -3490,6 +3617,8 @@ function applySetup(d) {
   transport.rec = null;
   if ((d.shape === 'vertical' || d.shape === 'landscape') && d.shape !== state.shape) setShape(d.shape);
 
+  const section=Math.round(num(d.section,0,vocalGuide.length-1,0));
+  setGuide(d.song==='viva'?section:-1,Math.round(num(d.step,0,vocalGuide[section].notes.length-1,0)));
   state.key = Math.round(num(d.key, 0, 11, state.key));
   if (own(SCALES, d.scale)) state.scale = d.scale;
   state.instrument=own(INSTRUMENTS,d.instrument)?d.instrument:own(INSTRUMENTS,d.strings[0]?.inst)?d.strings[0].inst:'harp';
@@ -3853,6 +3982,9 @@ function renderEditor(){
  $('#stringRoot').innerHTML=choice('root','','Auto',s.root==null)+NOTE_NAMES.map((n,i)=>choice('root',i,n,s.root===i)).join('');
 }
 function initBench(){
+ $('#guideBack').onclick=()=>setGuide((guidePart+vocalGuide.length-1)%vocalGuide.length);
+ $('#guideNext').onclick=()=>setGuide((guidePart+1)%vocalGuide.length);
+ $('#guideReset').onclick=()=>setGuide(guidePart);
  initInstruments();$('#instrumentTools').onclick=()=>openModal('instruments');
  for(const name of Object.keys(panelNames)){
    const b=$('#go_'+name);if(b)b.onclick=()=>openModal(name)
@@ -4005,7 +4137,7 @@ function finishUI(h){
 let hoverPanel='',lastInside=0;
 function handMenus(){
   if(state.mode!=='camera')return;
-  const t=nowS(),hands=state.hands.filter(h=>h?.present);
+  const t=nowS(),hands=state.hands.filter(h=>h?.present&&!h.missing);
   if(!isDropdown(activePanel))hoverPanel='';
   if(hands.some(h=>h.pinch||h.pc)||state.mouse.down){lastInside=t;return}
   const candidate=hands.find(h=>h.hoverEl&&railItems[h.hoverEl.id]&&t-h.hoverStart>.32);
@@ -4339,6 +4471,7 @@ function frame() {
   try {
     const dets = state.mode === 'camera' ? readHands(t) : state.mode === 'demo' ? demoHands(t) : null;
     if (dets) processHands(dets, t);
+    else if(state.mode==='camera'&&state.hands.some(h=>h?.present&&t-h.seen>.16))processHands([],t);
     const mo = state.mouse;      // the mouse plays like a fingertip: checked every frame, so resting on a string counts
     if(mo.inside&&mo.down&&mo.drag?.type==="play"&&mo.x>=0&&state.mode!=='idle'&&!modalOpen()&&state.strings.some(s=>s.dwell.mouse||s.holds.mouse))sweep('mouse',mo,t);
     updateHolds(t);
