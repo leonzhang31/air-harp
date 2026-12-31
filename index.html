@@ -534,7 +534,7 @@ body:not(.camera) .handcursor,.handcursor[hidden],#pageArrows[hidden],#nameKeys[
       <label for="sSens">Pinch sensitivity</label><input id="sSens" type="range" min="0.6" max="1.7" step="0.05">
 
       <label for="sQuant">Snap layers to the beat</label><input id="sQuant" type="checkbox">
-      <label for="sSkel">Show hand outline</label><input id="sSkel" type="checkbox">
+      <label for="sSkel">Hand skeleton</label><input id="sSkel" type="checkbox">
       <label for="sLabels">Show note names on strings</label><input id="sLabels" type="checkbox">
       <label for="sDim">Darken the camera picture</label><input id="sDim" type="range" min="0" max="0.7" step="0.02">
       <label for="sVol">Volume</label><input id="sVol" type="range" min="0" max="1" step="0.02">
@@ -1067,7 +1067,7 @@ const INSTRUMENT_ORDER = Object.keys(INSTRUMENTS);
 // membership tests that cannot be fooled by names like "__proto__" arriving from a file
 const own = (table, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key);
 
-const MAX_STRINGS = 12;
+const MAX_STRINGS = 32;
 const MAX_LAYERS = 8;
 
 const state = {
@@ -1851,7 +1851,7 @@ function zoneInfo(s, z) {
   const sc = SCALES[strScale(s)], root = strRoot(s);
   const oct = INSTRUMENTS[s.inst].oct + s.oct;
   // One vibrating length per string. Stage coordinates stay fixed on window resize.
-  const target = 12 * (oct + 1) + root + 12 * Math.log2(400 / Math.max(1,strLen(s)));
+  const target = 12 * (oct + 1) + root + (s.tuning||0) + 12 * Math.log2(400 / Math.max(1,strLen(s)));
   const cd = chordDegNow(), parent = cd == null ? sc.parent : SCALES[state.scale].parent;
   const key = cd == null ? root : state.key;
   const chord = s.mode === 'chord';
@@ -1905,7 +1905,7 @@ function addString(p, q, opts = {}) {
   const s = {
     id: state.nextStringId++, a: { x: p.x, y: p.y }, b: { x: q.x, y: q.y },
     inst: opts.inst || state.instrument, scale: opts.scale || null, root: opts.root == null ? null : opts.root,
-    oct: opts.oct || 0, mode: opts.mode || 'notes',
+    keyStyle:opts.keyStyle||null,tuning:opts.tuning||0,oct: opts.oct || 0, mode: opts.mode || 'notes',
     vib: { amp: 0, t0: 0, pos: 0.5 }, flash: { z: -1, t: 0 }, last: {}, track: {}, dwell: {}, holds: {}, voices: [], pull: null, bend: 0, born: nowS(), touched: nowS(),
   };
   const kit=INSTRUMENTS[s.inst].kit;s.hit=kit?(opts.inst?(kit.some(d=>d.id===opts.hit)?opts.hit:null):kit[state.strings.length%kit.length].id):null;
@@ -2666,7 +2666,11 @@ function initPointer() {
     if(d.type==='play'){
       if(!modalOpen())sweep('mouse',p,e.timeStamp/1000);
       forgetPointer('mouse');
-      if(d.dot&&dist(p,d.from)<6&&d.hits===state.counts.plucks)openMenu(d.dot,'hub');
+      if(!modalOpen()&&dist(p,d.from)<6&&d.hits===state.counts.plucks){
+        const key=state.strings.find(s=>s.keyStyle&&distToString(p,s)<Math.min(1,W/1280)*(s.keyStyle==='chord'?29:s.keyStyle==='black'?20:26));
+        if(key)pluck(key,.5,.72,false);
+        else if(d.dot)openMenu(d.dot,'hub');
+      }
     }else if(d.type==='new'){
       state.preview=null;
       if(dist(p,d.from)>=60)addString(d.from,p,{silent:true});
@@ -2813,8 +2817,16 @@ function drawString(s,t,preview=false){
  const quiet=tuning||!!s.pull;
  const age=t-s.vib.t0,amp=s.vib.amp*.66*Math.exp(-age*4),n=zoneCount(s);
  const flash=clamp(amp/10,0,1),p=s.vib.pos;
- const col=s.inst==='harp'?['#ffc991','#ffd4ae','#ffb6b5','#efbbda','#cebdff','#b5c6ff','#b1e1ed','#a6ecdf'][Math.floor((zoneInfo(s,0).notes[0]+1)%12*8/12)]:INSTRUMENTS[s.inst].color;
+ const keyColor={chord:'#ffd397',white:'#fff5e8',black:'#c1b3ff'}[s.keyStyle];
+ const col=keyColor||(s.inst==='harp'?['#ffc991','#ffd4ae','#ffb6b5','#efbbda','#cebdff','#b5c6ff','#b1e1ed','#a6ecdf'][Math.floor((zoneInfo(s,0).notes[0]+1)%12*8/12)]:INSTRUMENTS[s.inst].color);
  g.save();g.translate(x,y);g.rotate(Math.atan2(dy,dx));g.lineCap='round';
+ if(keyColor){
+   const width=Math.min(1,W/1280)*(s.keyStyle==='chord'?58:s.keyStyle==='black'?40:51);
+   rrect(-12,-width/2,L+24,width,10);
+   g.fillStyle=s.keyStyle==='black'?'#0b0b20ce':hexA(col,s.keyStyle==='chord'?.08:.13);g.fill();
+   g.fillStyle=hexA(col,flash*.23+(s.near?.04:0));g.fill();
+   g.strokeStyle=hexA(col,.18+flash*.4);g.lineWidth=1;g.stroke()
+ }
  const path=new Path2D();path.moveTo(0,0);
  if(s.pull)path.lineTo(L*s.pull.u,-s.pull.d);
  else if(!held&&amp>.18){
@@ -2835,7 +2847,7 @@ function drawString(s,t,preview=false){
  }
  for(let i=1;i<n;i++)dot(L*i/n,2.3,'#fff7eb');
  const moving=!preview&&(state.mouse.drag?.type==='move'&&state.mouse.drag.s===s||state.hands.some(h=>h?.intent==='move'&&h.drag.s===s));
- if(!quiet&&(s.near||moving)&&!state.menu){
+ if(!quiet&&(s.near||moving)&&!state.menu&&(!s.keyStyle||state.placing||moving)){
    dot(L/2,6,'#17152c');g.strokeStyle=col;g.lineWidth=1.3;g.stroke();dot(L/2,2,col)
    if(moving||!preview&&(state.placing||state.mouse.inside&&dist(state.mouse,strMid(s))<20)){
      g.beginPath();g.arc(L/2,0,moving?14:10,0,Math.PI*2);g.strokeStyle=col;g.stroke()
@@ -2855,9 +2867,9 @@ function drawString(s,t,preview=false){
 
 
  if((preview||state.settings.labels||held)&&!state.menu){
-   if(n===1)label(zoneInfo(s,0).label,clamp(x-dx/L*22,20,W-20),clamp(y-dy/L*22,18,H-18),held?18:14,col,'center',held?700:500,!!held);
+   if(n===1)label(zoneInfo(s,0).label,clamp(x-dx/L*(keyColor?32:22),20,W-20),clamp(y-dy/L*(keyColor?32:22),18,H-18),held?18:s.keyStyle==='chord'?21:keyColor?16:14,col,'center',held?700:500,!!held);
    else if(s.near)for(let j=0;j<n;j++){let u=(j+.5)/n;label(zoneInfo(s,j).label,x+dx*u+dy/L*18,y+dy*u-dx/L*18,11,col)}
-   if(!quiet&&s.near&&dist(state.mouse,strMid(s))<19)label(INSTRUMENTS[s.inst].name,x+dx/2,y+dy/2-27,13,col);
+   if(!s.keyStyle&&!quiet&&s.near&&dist(state.mouse,strMid(s))<19)label(INSTRUMENTS[s.inst].name,x+dx/2,y+dy/2-27,13,col);
  }
 }
 
@@ -3098,24 +3110,49 @@ function drawMenu(t) {
   }
 }
 
+function drawSkeleton(lm,pinched) {
+  if(lm.length<21)return;
+  const scale=clamp(dist(lm[0],lm[9])/115,.8,1.3);
+  const accent=pinched?'#ffca68':'#82f5e2';
+  const ink='rgba(9,12,32,.76)';
+  g.save();
+  g.lineCap='round';
+  g.beginPath();
+  for(const [a,b] of HAND_BONES){
+    g.moveTo(lm[a].x,lm[a].y);g.lineTo(lm[b].x,lm[b].y);
+  }
+  g.strokeStyle=ink;g.lineWidth=4.2*scale;g.stroke();
+  g.strokeStyle='rgba(222,247,255,.86)';g.lineWidth=2*scale;g.stroke();
+  for(let i=0;i<21;i++){
+    const {x,y}=lm[i],primary=i===4||i===8;
+    const tip=i>0&&i%4===0;
+    const radius=primary?4.6:tip||i===0?3.8:2.9;
+    g.beginPath();g.arc(x,y,radius*scale,0,Math.PI*2);
+    g.fillStyle=primary?accent:'#eefaff';g.fill();
+    g.strokeStyle=ink;g.lineWidth=1.4*scale;g.stroke();
+    if(primary||tip||i===0){
+      g.beginPath();g.arc(x,y,(primary?11:7)*scale,0,Math.PI*2);
+      g.strokeStyle=ink;g.lineWidth=(primary?4:3)*scale;g.stroke();
+      g.strokeStyle=primary?accent:'#cef2ff';g.lineWidth=(primary?2.5:1.4)*scale;g.stroke();
+    }
+  }
+  g.restore();
+}
 function drawHands(t) {
   for (const h of state.hands) {
     if (!h || !h.present || !h.lm) continue;
     const lm = h.lm;
-    if (state.settings.skeleton) {
-      g.strokeStyle = 'rgba(251,246,233,0.34)'; g.lineWidth = 1.6; g.lineCap = 'round';
-      g.beginPath();
-      for (const [a, b] of HAND_BONES) { g.moveTo(lm[a].x, lm[a].y); g.lineTo(lm[b].x, lm[b].y); }
-      g.stroke();
-      g.fillStyle = 'rgba(251,246,233,0.75)';
-      for (let k = 0; k < 21; k++) { g.beginPath(); g.arc(lm[k].x, lm[k].y, 2.1, 0, 7); g.fill(); }
-    }
+    if(state.settings.skeleton)drawSkeleton(lm,h.pinch);
     // playing fingertip
     const tips = state.mode==='camera'?[]:[8];
     g.strokeStyle = IVORY; g.lineWidth = 2;
     for (const k of tips) { g.beginPath(); g.arc(lm[k].x, lm[k].y, 8, 0, 7); g.stroke(); }
     // pinch pointer: closes and fills as thumb and finger meet
     if(state.mode==='camera'&&(!h.pinch||h.ui||activePanel))continue;
+    if(state.mode==='camera'&&state.settings.skeleton){
+      g.beginPath();g.arc(h.cursor.x,h.cursor.y,4,0,7);
+      g.fillStyle='#ffca68';g.fill();continue;
+    }
     const sens = state.settings.pinchSens;
     const k = clamp(1 - (h.ratio - 0.3 * sens) / (0.7 * sens), 0, 1);
     const r = lerp(17, 7, k);
@@ -3143,6 +3180,7 @@ function drawDebug() {
 
 function render(t, dt) {
   drawBackdrop();
+  drawHands(t);
   const pts = gatherPointers();
   for (const s of state.strings) {
     s.near = pts.some(p => distToString(p, s) < 90);
@@ -3153,7 +3191,6 @@ function render(t, dt) {
   drawParticles(dt);
   drawPops(t);
   drawMenu(t);
-  drawHands(t);
   drawDebug();
 }
 
@@ -3385,7 +3422,9 @@ function setShape(shape) {
   closeMenu(); state.preview = null; endFx();
   for (const s of state.strings) {
     for (const pid in s.holds) endHold(s, pid);
+    const oldLength=strLen(s);
     s.a.x *= sx; s.a.y *= sy; s.b.x *= sx; s.b.y *= sy;
+    if(s.keyStyle)s.tuning+=12*Math.log2(Math.max(1,strLen(s))/Math.max(1,oldLength));
     s.track = {}; s.dwell = {}; s.pull = null; s.touched = nowS();
     orient(s);
   }
@@ -3408,6 +3447,15 @@ const STARTERS = [
   { id:'harp',name:'Air Harp',note:'Eight strings from C4 to C5. Sweep across the strings to hear the scale.',key:0,scale:'major',beat:'lofi',bpm:76,parts:[],
     strings:[0,2,4,5,7,9,11,12].map((semi,i)=>[220+i*120,540,220+i*120,540-Math.round(400*2**(-semi/12)),'harp',null,0]) },
   {id:'chromatic',name:'Chromatic',key:0,scale:'chromatic',beat:'lofi',bpm:76,parts:[],strings:Array.from({length:12},(_,i)=>[145+i*90,555,145+i*90,555-Math.round(400*2**(-i/12)),'harp',null,0])},
+  { id:'viva',name:'Viva la Vida',key:8,scale:'major',shape:'landscape',instrument:'flute',beat:'lofi',bpm:138,parts:[],
+    strings:[
+      ...[-7,-5,0,-3].map((semi,i)=>[78+i*73,564,78+i*73,174,'guitar','major',0,'chord',null,'chord',semi]),
+      ...Array.from({length:25},(_,i)=>{
+        const pos=[0,.5,1,1.5,2,3,3.5,4,4.5,5,5.5,6][i%12]+7*Math.floor(i/12);
+        const x=403+pos*58,black=!Number.isInteger(pos);
+        return [x,black?302:564,x,black?153:375,'flute','chromatic',0,'notes',null,black?'black':'white',i-20]
+      })
+    ]},
   { id: 'band', name: 'Small band', note: 'Lead guitar, electric piano chords, bass and drums', key: 9, scale: 'minor', beat: 'boombap', bpm: 88, parts: ['kick', 'snare', 'hats'],
     strings: [[300, 170, 980, 150, 'guitar', 'pentamin', 0], [260, 290, 1020, 280, 'epiano', 'minor', 0, 'chord'], [240, 430, 640, 470, 'bass', 'minor', 0], [700, 470, 1060, 420, 'drums']] },
   { id: 'circle', name: 'Drum circle', note: 'Drum kit, hand drums, marimba and 808 bass', key: 2, scale: 'pentamaj', beat: 'dembow', bpm: 96, parts: ['kick'],
@@ -3418,16 +3466,16 @@ const STARTERS = [
     strings: [[300, 170, 980, 150, 'violin', null, 0], [280, 300, 1000, 290, 'cello', null, 0], [300, 420, 700, 450, 'voices', null, 0, 'chord'], [740, 440, 1040, 400, 'flute', null, 0]] },
 ];
 function starterSetup(S) {
-  return { v: 1, name: S.name, w: 1280, h: 720, key: S.key, scale: S.scale, beat: S.beat, bpm: S.bpm, loopBars: 2, follow: false,
+  return { v: 1, name: S.name, shape:S.shape,instrument:S.instrument,w: 1280, h: 720, key: S.key, scale: S.scale, beat: S.beat, bpm: S.bpm, loopBars: 2, follow: false,
     parts: Object.fromEntries(PARTS.map(p => [p, S.parts.includes(p)])), layers: [],
-    strings: S.strings.map(([ax, ay, bx, by, inst, scale, oct, mode]) => ({ a: [ax, ay], b: [bx, by], inst, scale: scale || null, root: null, oct: oct || 0, mode: mode || 'notes' })) };
+    strings: S.strings.map(([ax, ay, bx, by, inst, scale, oct, mode,hit,keyStyle,interval]) => ({ keyStyle,tuning: keyStyle?interval-12*Math.log2(400/Math.hypot(bx-ax,by-ay)):0,a: [ax, ay], b: [bx, by], inst, hit, scale: scale || null, root: null, oct: oct || 0, mode: mode || 'notes' })) };
 }
 
 function snapshot(name) {
   const r = v => Math.round(v * 10) / 10;
   return { v: 1, name, instrument:state.instrument,saved: Date.now(), w: W, h: H, shape: state.shape, key: state.key, scale: state.scale,
     beat: transport.beat, bpm: transport.bpm, parts: Object.assign({}, transport.parts), loopBars: transport.loopBars, follow: transport.follow,
-    strings: state.strings.map(s => ({ a: [r(s.a.x), r(s.a.y)], b: [r(s.b.x), r(s.b.y)], inst:s.inst,hit:s.hit, scale: s.scale, root: s.root, oct: s.oct, mode: s.mode })),
+    strings: state.strings.map(s => ({ a: [r(s.a.x), r(s.a.y)], b: [r(s.b.x), r(s.b.y)], inst:s.inst,hit:s.hit,keyStyle:s.keyStyle,tuning:s.tuning, scale: s.scale, root: s.root, oct: s.oct, mode: s.mode })),
     layers: transport.layers.map(L => ({ len: L.len, offset: L.offset, vol: L.vol, muted: L.muted, events: L.events })) };
 }
 
@@ -3457,7 +3505,7 @@ function applySetup(d) {
     const a = { x: num(o.a[0], -200, 4000, 0) * sx, y: num(o.a[1], -200, 4000, 0) * sy };
     const b = { x: num(o.b[0], -200, 4000, 0) * sx, y: num(o.b[1], -200, 4000, 0) * sy };
     if (dist(a, b) < 40) continue;
-    addString(a, b, { silent:true,hit:o.hit,inst: own(INSTRUMENTS, o.inst) ? o.inst : 'guitar', scale: own(SCALES, o.scale) ? o.scale : null,
+    addString(a, b, { silent:true,hit:o.hit,keyStyle:['black','white','chord'].includes(o.keyStyle)?o.keyStyle:null,tuning:num(o.tuning,-96,96,0),inst: own(INSTRUMENTS, o.inst) ? o.inst : 'guitar', scale: own(SCALES, o.scale) ? o.scale : null,
       root: o.root == null ? null : Math.round(num(o.root, 0, 11, 0)), oct: Math.round(num(o.oct, -2, 2, 0)), mode: o.mode === 'chord' ? 'chord' : 'notes' });
   }
   for (const L of (Array.isArray(d.layers) ? d.layers : []).slice(0, MAX_LAYERS)) {
@@ -3973,7 +4021,8 @@ function showCursors(){
  const camera=state.mode==='camera';
  for(let j=0;j<2;j++){
    const h=state.hands[j],dot=$('#hand'+j);
-   const visible=camera&&h?.present&&h.rawTip&&(!h.pinch||!!h.ui);
+   const visible=camera&&h?.present&&h.rawTip&&(!h.pinch||!!h.ui)&&
+     (!state.settings.skeleton||activePanel||h.hoverEl||h.ui||nowS()-h.flash<.15);
    dot.hidden=!visible;if(!visible)continue;
    const u=h.ui,flash=nowS()-h.flash<.15;
    let p=flash?h.flashPoint:u&&!u.cancel&&u.type==='click'?u.start:h.point||h.rawTip;
